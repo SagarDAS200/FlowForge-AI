@@ -1,0 +1,42 @@
+# Java build artifacts
+target/
+dist/
+*.class
+*.hprof
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# Node.js
+node_modules/
+
+# Local credentials and secrets
+.env
+.env.*
+!.env.example
+.flowforge-local-key
+*.dpapi
+*.pem
+*.key
+*.pfx
+
+# Local infrastructure
+installers/
+postgres-data/
+rabbitmq-data/
+
+# Logs and temporary files
+*.log
+*.tmp
+dashboard-smoke.png
+
+# IDE and operating system files
+.idea/
+.vscode/
+.cursor/
+.DS_Store
+Thumbs.db

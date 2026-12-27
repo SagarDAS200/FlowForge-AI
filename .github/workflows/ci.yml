@@ -1,0 +1,59 @@
+name: FlowForge CI
+on:
+  push:
+  pull_request:
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - run: mvn -B -Dtest=CoreIntegrationTests test
+  broker:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_DB: flowforge_test
+          POSTGRES_USER: flowforge
+          POSTGRES_PASSWORD: flowforge
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U flowforge -d flowforge_test"
+          --health-interval 5s --health-timeout 5s --health-retries 15
+      rabbitmq:
+        image: rabbitmq:3.13-management-alpine
+        env:
+          RABBITMQ_DEFAULT_USER: flowforge
+          RABBITMQ_DEFAULT_PASS: flowforge
+        ports: ['5672:5672']
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q ping"
+          --health-interval 10s --health-timeout 5s --health-retries 15
+    env:
+      FLOWFORGE_BROKER_TESTS: 'true'
+      FLOWFORGE_TEST_DB_URL: jdbc:postgresql://localhost:5432/flowforge_test
+      FLOWFORGE_TEST_DB_USER: flowforge
+      FLOWFORGE_TEST_DB_PASSWORD: flowforge
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - run: mvn -B -Dtest=BrokerIntegrationTests test
+  advisor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r ai/requirements-ml.txt
+      - run: python -m unittest discover -s ai -v

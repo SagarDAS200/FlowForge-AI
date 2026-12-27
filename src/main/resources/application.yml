@@ -1,0 +1,52 @@
+spring:
+  application:
+    name: flowforge-api
+  datasource:
+    url: ${FLOWFORGE_DB_URL:jdbc:postgresql://localhost:5432/flowforge}
+    username: ${FLOWFORGE_DB_USER:flowforge}
+    password: ${FLOWFORGE_DB_PASSWORD:flowforge}
+    hikari:
+      maximum-pool-size: 5
+      minimum-idle: 1
+      connection-timeout: 10000
+      leak-detection-threshold: 60000
+  flyway:
+    baseline-on-migrate: false
+    validate-on-migrate: true
+  rabbitmq:
+    host: ${FLOWFORGE_RABBIT_HOST:localhost}
+    port: ${FLOWFORGE_RABBIT_PORT:5672}
+    username: ${FLOWFORGE_RABBIT_USER:flowforge}
+    password: ${FLOWFORGE_RABBIT_PASSWORD:flowforge}
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    connection-timeout: 5s
+    template:
+      mandatory: true
+      retry:
+        enabled: false
+    listener:
+      simple:
+        acknowledge-mode: manual
+        prefetch: 1
+        concurrency: 1
+        retry:
+          enabled: false
+        auto-startup: ${FLOWFORGE_TRANSPORT_ENABLED:true}
+server:
+  address: ${FLOWFORGE_BIND:127.0.0.1}
+  port: ${PORT:8080}
+  error:
+    include-message: never
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      show-details: never
+flowforge:
+  transport-enabled: ${FLOWFORGE_TRANSPORT_ENABLED:true}
+  bootstrap-key: ${FLOWFORGE_API_KEY:}
+  ai-url: ${FLOWFORGE_AI_URL:}
