@@ -26,10 +26,13 @@ jobs:
           distribution: temurin
           java-version: '21'
       - name: Build the exact Render runtime
+        id: runtime_build
         run: docker build --pull --no-cache --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" --label "org.opencontainers.image.revision=$GITHUB_SHA" -f Dockerfile.render -t flowforge-render:ci .
       - name: Test isolated demo at Render's free memory limit
         run: bash ops/render-ci.sh
       - name: Install checksum-verified Trivy
+        id: trivy
+        if: ${{ !cancelled() && steps.runtime_build.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -48,6 +51,7 @@ jobs:
           tar -xzf "$archive" trivy
           echo "$RUNNER_TEMP/trivy-install" >> "$GITHUB_PATH"
       - name: Scan actual combined Java and Python runtime
+        if: ${{ !cancelled() && steps.runtime_build.outcome == 'success' && steps.trivy.outcome == 'success' }}
         run: |
           trivy image --image-src docker --scanners vuln --list-all-pkgs --timeout 8m --format json --exit-code 0 --output "$RUNNER_TEMP/security-reports/render-runtime.json" flowforge-render:ci
           python3 ops/render_image_gate.py "$RUNNER_TEMP/security-reports/render-runtime.json"
@@ -60,7 +64,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
       - name: Publish the tested and scanned image (manual main run only)
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish
+        if: ${{ success() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |

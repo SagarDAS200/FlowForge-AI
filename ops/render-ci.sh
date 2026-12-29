@@ -5,6 +5,7 @@ set -euo pipefail
 root="$(pwd)"
 work="$(mktemp -d)"
 network="flowforge-render-ci"
+mq_volume="flowforge-render-ci-rabbit-data"
 cleanup() {
   rc=$?
   if (( rc != 0 )); then
@@ -12,8 +13,9 @@ cleanup() {
       docker logs --tail 100 "$container" 2>/dev/null || true
     done
   fi
-  docker rm -f ff-render ff-render-rabbit ff-render-postgres >/dev/null 2>&1 || true
+  docker rm -fv ff-render ff-render-rabbit ff-render-postgres >/dev/null 2>&1 || true
   docker network rm "$network" >/dev/null 2>&1 || true
+  docker volume rm "$mq_volume" >/dev/null 2>&1 || true
   rm -rf "$work"
 }
 trap cleanup EXIT
@@ -34,7 +36,25 @@ done
 # Only ephemeral test certs; PostgreSQL requires a suitably owned private key.
 docker run --rm --user 0 --entrypoint sh -v "$work/pg:/tls" postgres:15-alpine \
   -c 'chown postgres:postgres /tls/server.key && chmod 600 /tls/server.key'
-chmod 644 "$work"/mq/server.key
+# Prepare a disposable data volume and owner-only cookie before starting the
+# broker. Never let a root diagnostic process generate the cookie concurrently.
+docker volume create "$mq_volume" >/dev/null
+cookie="$(openssl rand -hex 32)"
+printf '::add-mask::%s\n' "$cookie"
+docker run --rm --user 0 --entrypoint sh \
+  -e CI_ERLANG_COOKIE="$cookie" -v "$mq_volume:/var/lib/rabbitmq" -v "$work/mq:/tls" rabbitmq:4.4-alpine \
+  -ec 'umask 077
+       chown -R rabbitmq:rabbitmq /var/lib/rabbitmq
+       chmod 700 /var/lib/rabbitmq
+       printf "%s" "$CI_ERLANG_COOKIE" > /var/lib/rabbitmq/.erlang.cookie
+       chown rabbitmq:rabbitmq /var/lib/rabbitmq/.erlang.cookie /tls/server.key
+       chmod 400 /var/lib/rabbitmq/.erlang.cookie
+       chmod 600 /tls/server.key'
+unset cookie
+# Confirm the same unprivileged user can read both files; do not print them.
+docker run --rm --user rabbitmq --entrypoint sh \
+  -v "$mq_volume:/var/lib/rabbitmq:ro" -v "$work/mq:/tls:ro" rabbitmq:4.4-alpine \
+  -ec 'test -r /var/lib/rabbitmq/.erlang.cookie && test -s /var/lib/rabbitmq/.erlang.cookie && test -r /tls/server.key'
 # Add ONLY our ephemeral CA to the actual image's trusted CA bundle.
 docker run --rm --entrypoint cat flowforge-render:ci /etc/ssl/certs/java/cacerts > "$work/trust/cacerts"
 chmod 644 "$work/trust/cacerts"
@@ -63,21 +83,26 @@ docker run -d --name ff-render-postgres --network "$network" --network-alias pos
   -v "$work/pg:/tls:ro" \
   -v "$root/ops/init-cloud-db.sql.sh:/docker-entrypoint-initdb.d/10-flowforge.sh:ro" \
   postgres:15-alpine postgres -c ssl=on -c ssl_cert_file=/tls/server.crt -c ssl_key_file=/tls/server.key >/dev/null
-docker run -d --name ff-render-rabbit --hostname rabbitmq --network "$network" --network-alias rabbitmq \
-  -e RABBITMQ_DEFAULT_USER=flowforge -e RABBITMQ_DEFAULT_PASS="$mq_secret" \
+docker run -d --name ff-render-rabbit --user rabbitmq --hostname rabbitmq --network "$network" --network-alias rabbitmq \
+  -e HOME=/var/lib/rabbitmq -e RABBITMQ_DEFAULT_USER=flowforge -e RABBITMQ_DEFAULT_PASS="$mq_secret" \
   -e RABBITMQ_DEFAULT_VHOST=flowforge_test \
   -e 'RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS=+S 2:2 +A 4' \
-  -v "$work/mq:/tls:ro" -v "$work/mq/rabbitmq.conf:/etc/rabbitmq/conf.d/95-render-ci.conf:ro" \
+  -v "$mq_volume:/var/lib/rabbitmq" -v "$work/mq:/tls:ro" -v "$work/mq/rabbitmq.conf:/etc/rabbitmq/conf.d/95-render-ci.conf:ro" \
   rabbitmq:4.4-alpine >/dev/null
 for ((i=0;i<80;i++)); do
+  for dependency in ff-render-postgres ff-render-rabbit; do
+    if [ "$(docker inspect -f '{{.State.Running}}' "$dependency")" != true ]; then
+      echo "$dependency stopped during startup" >&2; exit 1
+    fi
+  done
   if docker exec ff-render-postgres pg_isready -h 127.0.0.1 -U flowforge -d flowforge_demo >/dev/null 2>&1 \
-    && docker exec ff-render-rabbit rabbitmq-diagnostics -q check_port_connectivity >/dev/null 2>&1; then
+    && docker exec --user rabbitmq ff-render-rabbit rabbitmq-diagnostics -q check_port_connectivity >/dev/null 2>&1; then
     break
   fi
   sleep 2
 done
 docker exec ff-render-postgres pg_isready -h 127.0.0.1 -U flowforge -d flowforge_demo
-docker exec ff-render-rabbit rabbitmq-diagnostics -q check_port_connectivity
+docker exec --user rabbitmq ff-render-rabbit rabbitmq-diagnostics -q check_port_connectivity
 # Prove the launch guard rejects an unverified JDBC configuration.
 if docker run --rm \
   -e 'FLOWFORGE_DB_URL=jdbc:postgresql://postgres/flowforge_demo?sslmode=require' \
