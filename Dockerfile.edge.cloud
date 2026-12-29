@@ -1,15 +1,38 @@
-# Use the current published Caddy 2.11.9 release. Rebuild the standard
-# binary with the December 2026 patched Go toolchain, without extra plugins.
+# Caddy's stable core, with dependency upgrades based on upstream PRs
+# #8368 and #8551 (only Go module files changed in those PRs).
 FROM caddy:2.11.9-builder-alpine AS edge-build
 ENV GOTOOLCHAIN=go1.27.5 CGO_ENABLED=0
+WORKDIR /build
+# Build the standard Caddy entrypoint as a separate Go module. Use real
+# module requirements (not cross-major replacements or scanner ignores).
 RUN mkdir -p /out \
-    && xcaddy build v2.11.9 --output /out/caddy \
-    && test "$(go version -m /out/caddy | head -n 1 | awk '{print $2}')" = go1.27.5 \
+    && printf '%s\n' 'package main' 'import (' \
+       '  _ "time/tzdata"' \
+       '  caddycmd "github.com/caddyserver/caddy/v2/cmd"' \
+       '  _ "github.com/caddyserver/caddy/v2/modules/standard"' \
+       ')' 'func main() { caddycmd.Main() }' > main.go \
+    && go mod init flowforge.local/edge \
+    && go mod edit \
+       -require=github.com/caddyserver/caddy/v2@v2.11.9 \
+       -require=github.com/smallstep/certificates@v0.31.0 \
+       -require=go.step.sm/crypto@v0.96.0 \
+       -require=github.com/go-jose/go-jose/v4@v4.1.9 \
+       -require=github.com/klauspost/compress@v1.20.3 \
+       -require=golang.org/x/net@v0.65.0 \
+    && go mod tidy \
+    && go mod verify \
+    && go build -mod=readonly -trimpath -ldflags="-s -w" -o /out/caddy . \
+    && go version -m /out/caddy > /out/caddy-buildinfo.txt \
+    && cat /out/caddy-buildinfo.txt \
+    && test "$(head -n 1 /out/caddy-buildinfo.txt | awk '{print $2}')" = go1.27.5 \
+    && ! grep -F 'github.com/go-jose/go-jose/v3' /out/caddy-buildinfo.txt \
+    && awk '$1=="dep" && $2=="github.com/caddyserver/caddy/v2" && $3=="v2.11.9" {found=1} END {exit !found}' /out/caddy-buildinfo.txt \
+    && awk '$1=="dep" && $2=="github.com/klauspost/compress" && $3=="v1.20.3" {found=1} END {exit !found}' /out/caddy-buildinfo.txt \
+    && awk '$1=="dep" && $2=="golang.org/x/net" && $3=="v0.65.0" {found=1} END {exit !found}' /out/caddy-buildinfo.txt \
     && /out/caddy version | grep -E '^v2\.11\.9([[:space:]]|$)'
 
 FROM caddy:2.11.9-alpine
 RUN apk upgrade --no-cache
 COPY --from=edge-build /out/caddy /usr/bin/caddy
-# Preserve the upstream image's ability to bind HTTP/HTTPS ports.
 RUN setcap cap_net_bind_service=+ep /usr/bin/caddy \
     && caddy version | grep -E '^v2\.11\.9([[:space:]]|$)'
