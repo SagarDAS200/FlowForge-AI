@@ -40,7 +40,7 @@ public class Broker {
     public Broker(JobStore store,RabbitTemplate rabbit,Json json,Handlers handlers){
         this.store=store;this.rabbit=rabbit;this.json=json;this.handlers=handlers;this.worker=store.registerWorker();
     }
-    @Scheduled(fixedDelay=2000)
+    @Scheduled(fixedDelayString="${flowforge.dispatch-poll-ms:2000}")
     public void publish(){
         store.claimEvent().ifPresent(e->{
             String route=e.eventType().equals("job.dead-lettered")?"job.dead-lettered":"job.dispatch";
@@ -59,7 +59,7 @@ public class Broker {
             }catch(Exception ex){log.warn("Publish attempt failed for {}",e.id());store.failEvent(e,"Publish failed or confirm timed out");}
         });
     }
-    @Scheduled(fixedDelay=10000)
+    @Scheduled(fixedDelayString="${flowforge.recovery-poll-ms:10000}")
     void recover(){store.recoverExpiredEvents();store.recoverExpiredJobs();store.workerHeartbeat(worker);}
 
     @RabbitListener(queues=BrokerTopology.JOBS)
