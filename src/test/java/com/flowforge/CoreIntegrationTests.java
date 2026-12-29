@@ -6,12 +6,12 @@ import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.springframework.dao.DataIntegrityViolationException;
 import java.util.*;
 import java.util.concurrent.*;
@@ -24,12 +24,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class CoreIntegrationTests {
     // A dedicated disposable PostgreSQL database is mandatory if bypassing Testcontainers.
-    static PostgreSQLContainer<?> container;
+    static PostgreSQLContainer container;
     @DynamicPropertySource
     static void db(DynamicPropertyRegistry registry){
         String url=System.getenv("FLOWFORGE_TEST_DB_URL");
         if(url==null||url.isBlank()){
-            container=new PostgreSQLContainer<>("postgres:15-alpine").withDatabaseName("flowforge_test");
+            container=new PostgreSQLContainer("postgres:15-alpine").withDatabaseName("flowforge_test");
             container.start();
             registry.add("spring.datasource.url",container::getJdbcUrl);
             registry.add("spring.datasource.username",container::getUsername);
@@ -196,5 +196,18 @@ class CoreIntegrationTests {
         assertThatThrownBy(()->db.update("UPDATE outbox_events SET status='claimed' WHERE aggregate_id=?",id)).isInstanceOf(DataIntegrityViolationException.class);
         store.finish(claim,data(),null,false);
         assertThatThrownBy(()->db.update("DELETE FROM workers WHERE id=?",worker)).isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test void publicDemoIsDisabledInDefaultProfile() throws Exception {
+        mvc.perform(get("/api/demo/status"))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
+            .andExpect(jsonPath("$.enabled").value(false))
+            .andExpect(jsonPath("$.publicOnly").value(false));
+        mvc.perform(get("/api/jobs").header("X-API-Key", "public-demo"))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isUnauthorized());
+        mvc.perform(post("/api/demo/actions/transform").header("X-API-Key", "public-demo"))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isUnauthorized());
+        mvc.perform(get("/api/jobs").header("X-API-Key", KEY))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk());
     }
 }

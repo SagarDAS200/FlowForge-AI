@@ -1,0 +1,4 @@
+.github/workflows/security-scan.yml
+docs/SECURITY_SCANNING.md
+ops/security_gate.py
+ops/security-upgrade-files.txt

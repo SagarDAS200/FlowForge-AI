@@ -1,0 +1,4 @@
+ops/init-cloud-db.sql.sh text eol=lf
+ops/Caddyfile.cloud text eol=lf
+Dockerfile.cloud text eol=lf
+ai/Dockerfile.cloud text eol=lf

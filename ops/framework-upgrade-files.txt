@@ -1,0 +1,8 @@
+docs/FRAMEWORK_UPGRADE.md
+pom.xml
+src/main/java/com/flowforge/Broker.java
+src/main/resources/application-cloud.yml
+src/main/resources/application.yml
+src/test/java/com/flowforge/BrokerIntegrationTests.java
+src/test/java/com/flowforge/CoreIntegrationTests.java
+ops/framework-upgrade-files.txt

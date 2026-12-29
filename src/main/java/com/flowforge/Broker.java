@@ -52,7 +52,7 @@ public class Broker {
             try{
                 rabbit.send(BrokerTopology.EXCHANGE,route,msg,correlation);
                 var confirm=correlation.getFuture().get(10,TimeUnit.SECONDS);
-                if(confirm.isAck() && correlation.getReturned()==null)store.confirm(e);
+                if(confirm.ack() && correlation.getReturned()==null)store.confirm(e);
                 else store.failEvent(e,correlation.getReturned()!=null?"Unroutable message":"Broker NACK");
             }catch(InterruptedException interrupted){
                 Thread.currentThread().interrupt();store.failEvent(e,"Publisher interrupted");

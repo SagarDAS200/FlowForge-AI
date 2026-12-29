@@ -5,9 +5,21 @@
 <aside class="sidebar">
 <div class="brand"><span class="logo">F</span><div><strong>FlowForge<span class="ai"> AI</span></strong><small>Operations console</small></div></div>
 <nav aria-label="Workspace"><button class="nav active" data-view="overview">Overview</button><button class="nav" data-view="jobs">Jobs</button><button class="nav" data-view="workflows">Workflows</button><button class="nav" data-view="outbox">Outbox</button></nav>
-<div class="sidefoot"><span class="dot"></span> Local development<br><small>PostgreSQL · RabbitMQ</small></div></aside>
+<div class="sidefoot"><span class="dot"></span> <span id="workspace-mode">Local development</span><br><small>PostgreSQL · RabbitMQ</small></div></aside>
 <main><header><div><div class="eyebrow">WORKSPACE</div><h1 id="heading">Overview</h1></div><div class="actions"><button class="secondary" id="refresh">↻ Refresh</button><button class="primary" id="open-job">+ Submit job</button></div></header>
 <div class="auth" id="auth"><div><strong>Connect your workspace</strong><p>Enter the API key configured when starting FlowForge. It stays in this page's memory.</p></div><form id="auth-form"><input type="password" id="api-key" required autocomplete="off" placeholder="Your API key" aria-label="API key"><button class="primary">Connect</button></form></div>
+<div class="panel demo-panel" id="demo-panel" hidden>
+<div class="panel-head"><div><h2>Public sandbox</h2><p>Explore real queued work, retries, dead-lettering and a branching workflow using shared, synthetic data.</p></div><button class="primary" id="connect-demo">Try the demo</button></div>
+<div id="demo-controls" hidden>
+<p>Run a preset below. Recent runs may be shared to keep the sandbox reliable. Custom submissions and destructive actions are disabled.</p>
+<div class="demo-actions">
+<button class="primary" data-demo-action="transform">Run text transform</button>
+<button class="secondary" data-demo-action="retry">Test automatic retry</button>
+<button class="secondary" data-demo-action="dead-letter">Test dead-lettering</button>
+<button class="secondary" data-demo-action="workflow">Run branching workflow</button>
+</div>
+</div>
+</div>
 <div id="notice" role="status" aria-live="polite"></div>
 <section id="overview" class="view">
 <div class="stats" id="stats"></div>
@@ -16,7 +28,7 @@
 </section>
 <section id="jobs" class="view" hidden><div class="panel"><div class="panel-head"><h2>Job executions</h2><input id="search" placeholder="Filter status, type or ID" aria-label="Filter jobs"></div><div id="job-list"></div></div><div id="detail" class="panel" hidden></div></section>
 <section id="workflows" class="view" hidden>
-<div class="panel"><div class="panel-head"><h2>Create a workflow</h2><button id="load-example" class="secondary">Load example</button></div>
+<div class="panel" id="create-workflow-panel"><div class="panel-head"><h2>Create a workflow</h2><button id="load-example" class="secondary">Load example</button></div>
 <form id="workflow-form"><label>Definition (JSON)<textarea id="definition" rows="12" spellcheck="false" required></textarea></label><button class="primary">Create workflow</button></form></div>
 <div class="panel"><h2>Workflows</h2><div id="workflow-list"></div></div>
 <div class="panel"><h2>Workflow runs</h2><div id="run-list"></div></div><div class="panel" id="run-detail" hidden></div></section>

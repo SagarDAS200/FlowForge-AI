@@ -32,15 +32,15 @@ public class Api {
     private static final String JOB_JSON="(to_jsonb(j)-'lease_token'-'request_hash'-'locked_by') || jsonb_build_object('type',t.name)";
     @GetMapping("/jobs")
     List<JsonNode> jobs(@RequestHeader(value="X-API-Key",required=false)String key){
-        return list("SELECT ("+JOB_JSON+")::text FROM jobs j JOIN job_types t ON t.id=j.job_type_id WHERE j.team_id=? ORDER BY j.created_at DESC LIMIT 100",auth.require(key).team());
+        return list("SELECT ("+JOB_JSON+")::text FROM jobs j JOIN job_types t ON t.id=j.job_type_id WHERE j.team_id=? ORDER BY j.created_at DESC LIMIT 100",auth.read(key).team());
     }
     @GetMapping("/jobs/{id}")
     JsonNode get(@RequestHeader(value="X-API-Key",required=false)String key,@PathVariable UUID id){
-        return single("SELECT ("+JOB_JSON+")::text FROM jobs j JOIN job_types t ON t.id=j.job_type_id WHERE j.team_id=? AND j.id=?",auth.require(key).team(),id);
+        return single("SELECT ("+JOB_JSON+")::text FROM jobs j JOIN job_types t ON t.id=j.job_type_id WHERE j.team_id=? AND j.id=?",auth.read(key).team(),id);
     }
     @GetMapping("/jobs/{id}/attempts")
     List<JsonNode> attempts(@RequestHeader(value="X-API-Key",required=false)String key,@PathVariable UUID id){
-        UUID team=auth.require(key).team();jobs.required("SELECT id FROM jobs WHERE team_id=? AND id=?",team,id);
+        UUID team=auth.read(key).team();jobs.required("SELECT id FROM jobs WHERE team_id=? AND id=?",team,id);
         return list("SELECT (to_jsonb(e)-'lease_token'-'worker_id')::text FROM job_executions e JOIN jobs j ON j.id=e.job_id WHERE j.team_id=? AND e.job_id=? ORDER BY attempt_number",team,id);
     }
     @PostMapping("/jobs/{id}/cancel")
@@ -51,11 +51,11 @@ public class Api {
     }
     @GetMapping("/stats")
     JsonNode stats(@RequestHeader(value="X-API-Key",required=false)String key){
-        return single("SELECT COALESCE(jsonb_object_agg(status,n),'{}')::text FROM (SELECT status,count(*) n FROM jobs WHERE team_id=? GROUP BY status)s",auth.require(key).team());
+        return single("SELECT COALESCE(jsonb_object_agg(status,n),'{}')::text FROM (SELECT status,count(*) n FROM jobs WHERE team_id=? GROUP BY status)s",auth.read(key).team());
     }
     @GetMapping("/outbox")
     List<JsonNode> outbox(@RequestHeader(value="X-API-Key",required=false)String key){
-        return list("SELECT (to_jsonb(e)-'claim_token')::text FROM outbox_events e WHERE team_id=? ORDER BY created_at DESC LIMIT 100",auth.require(key).team());
+        return list("SELECT (to_jsonb(e)-'claim_token')::text FROM outbox_events e WHERE team_id=? ORDER BY created_at DESC LIMIT 100",auth.read(key).team());
     }
     @PostMapping("/workflows") @ResponseStatus(HttpStatus.CREATED)
     Map<String,Object> workflow(@RequestHeader(value="X-API-Key",required=false)String key,@RequestBody WorkflowStore.Definition definition){
@@ -63,7 +63,7 @@ public class Api {
     }
     @GetMapping("/workflows")
     List<JsonNode> workflows(@RequestHeader(value="X-API-Key",required=false)String key){
-        return list("SELECT to_jsonb(w)::text FROM workflows w WHERE team_id=? ORDER BY created_at DESC LIMIT 100",auth.require(key).team());
+        return list("SELECT to_jsonb(w)::text FROM workflows w WHERE team_id=? ORDER BY created_at DESC LIMIT 100",auth.read(key).team());
     }
     @PostMapping("/workflows/{id}/runs") @ResponseStatus(HttpStatus.ACCEPTED)
     Map<String,Object> run(@RequestHeader(value="X-API-Key",required=false)String key,@PathVariable UUID id){
@@ -71,11 +71,11 @@ public class Api {
     }
     @GetMapping("/runs")
     List<JsonNode> runs(@RequestHeader(value="X-API-Key",required=false)String key){
-        return list("SELECT to_jsonb(r)::text FROM workflow_runs r WHERE team_id=? ORDER BY started_at DESC LIMIT 100",auth.require(key).team());
+        return list("SELECT to_jsonb(r)::text FROM workflow_runs r WHERE team_id=? ORDER BY started_at DESC LIMIT 100",auth.read(key).team());
     }
     @GetMapping("/runs/{id}/steps")
     List<JsonNode> steps(@RequestHeader(value="X-API-Key",required=false)String key,@PathVariable UUID id){
-        UUID team=auth.require(key).team();jobs.required("SELECT id FROM workflow_runs WHERE team_id=? AND id=?",team,id);
+        UUID team=auth.read(key).team();jobs.required("SELECT id FROM workflow_runs WHERE team_id=? AND id=?",team,id);
         return list("""
             SELECT (to_jsonb(e)||jsonb_build_object('name',s.name))::text FROM workflow_step_executions e
             JOIN workflow_runs r ON r.id=e.workflow_run_id JOIN workflow_steps s ON s.id=e.step_id

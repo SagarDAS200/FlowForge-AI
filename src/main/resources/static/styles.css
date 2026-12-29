@@ -4,3 +4,5 @@
 main,.panel,.sidebar nav{min-width:0}#notice{overflow-wrap:anywhere}
 @media(max-width:950px){.shell{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:620px){.auth form{flex-wrap:wrap}.auth form input{flex:1 1 170px}.engine{display:flex;flex-wrap:wrap}.panel-head input{max-width:100%}td,th{white-space:nowrap}.stat{padding:15px}.actions{min-width:0}}
+
+.demo-panel{background:linear-gradient(110deg,#19332e,#1a212b);border-color:#3c6055}.demo-panel p{color:var(--muted);margin:5px 0 10px}.demo-actions{display:flex;flex-wrap:wrap;gap:8px}.demo-panel .panel-head{margin-bottom:0}.demo-panel .panel-head h2{margin:0}.demo-actions button{flex:0 1 auto}@media(max-width:620px){.demo-actions button{flex:1 1 140px}.demo-panel .panel-head{align-items:flex-start}}

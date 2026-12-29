@@ -1,0 +1,5 @@
+.github/workflows/security-scan.yml
+ai/requirements.txt
+docs/SECURITY_SCANNING.md
+ops/security_gate.py
+ops/security-remediation-files.txt

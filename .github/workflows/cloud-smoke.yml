@@ -1,0 +1,62 @@
+name: Cloud demo smoke
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  isolated-demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Create isolated credentials
+        run: python ops/generate_cloud_env.py --daily-limit 4 --total-limit 20
+      - name: Build all patched staging images
+        run: docker compose --env-file .env.cloud -f compose.cloud.yml build --pull --no-cache
+      - name: Start private staging stack
+        run: docker compose --env-file .env.cloud -f compose.cloud.yml up -d --no-build --wait --wait-timeout 240
+      - name: Seed a fake private tenant for isolation test
+        run: docker compose --env-file .env.cloud -f compose.cloud.yml exec -T postgres psql -U flowforge -d flowforge_demo -v ON_ERROR_STOP=1 < ops/cloud_test_fixture.sql
+      - name: Test public demo through edge proxy
+        run: python ops/cloud_smoke.py --fixture
+      - name: Test persistent daily quota
+        run: |
+          docker compose --env-file .env.cloud -f compose.cloud.yml exec -T postgres psql -U flowforge -d flowforge_demo -v ON_ERROR_STOP=1 -c "UPDATE audit_logs SET timestamp=now()-interval '6 minutes' WHERE action LIKE 'demo.run.%';"
+          python ops/cloud_smoke.py --quota
+          docker compose --env-file .env.cloud -f compose.cloud.yml restart api
+          docker compose --env-file .env.cloud -f compose.cloud.yml up -d --wait --wait-timeout 120
+          python ops/cloud_smoke.py --quota
+      - name: Verify local HTTPS with a trusted test CA
+        shell: bash
+        run: |
+          set -euo pipefail
+          # This changes only the disposable CI edge, not the published ports.
+          export FLOWFORGE_PUBLIC_HOST=https://localhost
+          compose=(docker compose --env-file .env.cloud -f compose.cloud.yml)
+          "${compose[@]}" up -d --no-deps --no-build --force-recreate edge
+          ca="$RUNNER_TEMP/flowforge-ci-root.crt"
+          result="$RUNNER_TEMP/flowforge-ci-https-status.json"
+          ready=0
+          for attempt in {1..30}; do
+            if "${compose[@]}" cp edge:/data/caddy/pki/authorities/local/root.crt "$ca" >/dev/null 2>&1 \
+              && curl --fail --silent --show-error --connect-timeout 3 --max-time 5 \
+                --cacert "$ca" --resolve localhost:18443:127.0.0.1 \
+                https://localhost:18443/api/demo/status -o "$result"; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          test "$ready" = 1
+          python -c 'import json,sys; assert json.load(open(sys.argv[1])) == {"enabled": True, "publicOnly": True}' "$result"
+          echo "PASS: certificate-verified HTTPS to the isolated public demo"
+      - name: Logs on failure
+        if: failure()
+        run: docker compose --env-file .env.cloud -f compose.cloud.yml logs --tail=120
+      - name: Remove temporary staging stack
+        if: always()
+        run: docker compose --env-file .env.cloud -f compose.cloud.yml down -v

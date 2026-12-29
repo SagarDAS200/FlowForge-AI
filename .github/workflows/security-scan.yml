@@ -1,0 +1,110 @@
+name: Security scan
+"on":
+  push:
+  pull_request:
+  workflow_dispatch:
+
+# A scan needs neither repository write access nor deployment credentials.
+permissions:
+  contents: read
+
+jobs:
+  runtime-security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Install checksum-verified Trivy
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=0.77.0
+          archive="trivy_${version}_Linux-64bit.tar.gz"
+          checksums="trivy_${version}_checksums.txt"
+          base="https://github.com/aquasecurity/trivy/releases/download/v${version}"
+          mkdir -p "$RUNNER_TEMP/trivy-install" "$RUNNER_TEMP/security-reports"
+          cd "$RUNNER_TEMP/trivy-install"
+          curl --fail --silent --show-error --location --retry 3 "$base/$checksums" -o "$checksums"
+          printf '%s  %s\n' '8bae635124385ea8e63dfbf5308ea30df8de6326a01be38368360b67de65977a' "$checksums" | sha256sum -c -
+          curl --fail --silent --show-error --location --retry 3 "$base/$archive" -o "$archive"
+          awk -v file="$archive" '$2 == file || $2 == "*" file {print}' "$checksums" > selected.sha256
+          test "$(wc -l < selected.sha256)" -eq 1
+          sha256sum -c selected.sha256
+          tar -xzf "$archive" trivy
+          echo "$RUNNER_TEMP/trivy-install" >> "$GITHUB_PATH"
+      - name: Resolve exact Maven runtime dependencies
+        run: |
+          mvn -B -ntp dependency:copy-dependencies -DincludeScope=runtime -DoutputDirectory="$RUNNER_TEMP/flowforge-maven-runtime"
+          test -n "$(find "$RUNNER_TEMP/flowforge-maven-runtime" -name '*.jar' -print -quit)"
+      - name: Scan Maven runtime dependency archives
+        run: |
+          trivy --version
+          trivy rootfs --pkg-types library --scanners vuln --list-all-pkgs --timeout 8m --format json --exit-code 0 --output "$RUNNER_TEMP/security-reports/maven-runtime.json" "$RUNNER_TEMP/flowforge-maven-runtime"
+      - name: Build the actual cloud deployment images
+        run: |
+          python3 ops/generate_cloud_env.py
+          # Build all five final images, including the patched infrastructure images.
+          docker compose --env-file .env.cloud -f compose.cloud.yml build --pull --no-cache
+      - name: Scan all cloud runtime images
+        shell: bash
+        run: |
+          set -euo pipefail
+          reports="$RUNNER_TEMP/security-reports"
+          images="$(docker compose --env-file .env.cloud -f compose.cloud.yml config --images)"
+          mapfile -t image_list <<< "$images"
+          test "${#image_list[@]}" -eq 5
+          for image in "${image_list[@]}"; do
+            label="$(printf '%s' "$image" | tr -c '[:alnum:]._-' '_')"
+            echo "Scanning $image"
+            docker image inspect "$image" --format '{{.Id}} {{json .RepoDigests}}' >> "$reports/image-identities.txt"
+            trivy image --image-src docker --scanners vuln --list-all-pkgs --timeout 8m --format json --exit-code 0 --output "$reports/image-${label}.json" "$image"
+          done
+      - name: Evaluate runtime security gate
+        run: python3 ops/security_gate.py trivy "$RUNNER_TEMP/security-reports"
+      - name: Upload runtime security reports
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: runtime-security-reports
+          path: ${{ runner.temp }}/security-reports/
+          if-no-files-found: warn
+          retention-days: 14
+
+  python-security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install pinned Python audit tool
+        run: python -m pip install pip-audit==2.10.1
+      - name: Audit runtime and optional ML dependency trees
+        shell: bash
+        run: |
+          set -euo pipefail
+          reports="$RUNNER_TEMP/python-security-reports"
+          mkdir -p "$reports"
+          status=0
+          pip-audit --strict --progress-spinner off -r ai/requirements.txt --format json --output "$reports/python-runtime.json" || status=1
+          pip-audit --strict --progress-spinner off -r ai/requirements-ml.txt --format json --output "$reports/python-ml.json" || status=1
+          python ops/security_gate.py pip "$reports" || status=1
+          exit "$status"
+      - name: Upload Python security reports
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: python-security-reports
+          path: ${{ runner.temp }}/python-security-reports/
+          if-no-files-found: warn
+          retention-days: 14

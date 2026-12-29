@@ -1,4 +1,6 @@
-fastapi==0.115.12
+# Explicit Starlette pin prevents resolution to the previously flagged 0.46.2.
+fastapi==0.170.1
+starlette==1.11.2
 uvicorn==0.34.2
 httpx==0.28.1
-pydantic==2.11.4
+pydantic==2.14.4
