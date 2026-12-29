@@ -1,10 +1,14 @@
 # Intended only for the isolated public demo deployment.
+spring:
+  web:
+    error:
+      include-message: never
+      include-stacktrace: never
+      include-binding-errors: never
+      include-exception: false
 server:
   address: 0.0.0.0
   forward-headers-strategy: none
-  error:
-    include-message: never
-    include-stacktrace: never
   tomcat:
     threads:
       max: 32

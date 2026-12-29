@@ -49,7 +49,7 @@ class BrokerIntegrationTests {
         // An ACK is not sufficient for an unroutable mandatory message.
         CorrelationData data=new CorrelationData(UUID.randomUUID().toString());
         rabbit.send(BrokerTopology.EXCHANGE,"no.binding."+UUID.randomUUID(),new Message(new byte[]{1},new MessageProperties()),data);
-        assertThat(data.getFuture().get(10,TimeUnit.SECONDS).isAck()).isTrue();
+        assertThat(data.getFuture().get(10,TimeUnit.SECONDS).ack()).isTrue();
         assertThat(data.getReturned()).isNotNull();
     }
 }
