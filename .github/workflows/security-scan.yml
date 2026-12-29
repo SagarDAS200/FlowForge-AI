@@ -46,7 +46,7 @@ jobs:
       - name: Scan Maven runtime dependency archives
         run: |
           trivy --version
-          trivy fs --scanners vuln --list-all-pkgs --timeout 8m --format json --exit-code 0 --output "$RUNNER_TEMP/security-reports/maven-runtime.json" "$RUNNER_TEMP/flowforge-maven-runtime"
+          trivy rootfs --pkg-types library --scanners vuln --list-all-pkgs --timeout 8m --format json --exit-code 0 --output "$RUNNER_TEMP/security-reports/maven-runtime.json" "$RUNNER_TEMP/flowforge-maven-runtime"
       - name: Build the actual cloud deployment images
         run: |
           python3 ops/generate_cloud_env.py

@@ -20,28 +20,37 @@ def publish_summary(lines):
 def trivy_gate(directory):
     maven = directory / "maven-runtime.json"
     images = sorted(directory.glob("image-*.json"))
-    if len(images) != 5 or not maven.is_file():
-        raise ValueError("Expected one Maven report and five image reports")
     lines = ["## Runtime vulnerability scan", "",
              "| Report | Packages | High | Critical |",
              "|---|---:|---:|---:|"]
-    blocked = False
+    blocked = len(images) != 5 or not maven.is_file()
+    errors = []
+    if blocked:
+        errors.append("Expected one Maven report and five image reports.")
     inventories = {"maven": False, "api": False, "advisor": False}
     for path in [maven, *images]:
-        report = load(path)
-        results = report.get("Results")
-        if not isinstance(results, list) or not results:
-            raise ValueError(f"No scan results for {path.name}")
-        packages = [p for result in results for p in (result.get("Packages") or [])]
-        names = {p["Name"].lower().rsplit(":", 1)[-1] for p in packages}
-        if not names:
-            raise ValueError(f"No package inventory for {path.name}")
+        # Report every valid scan even when another report is absent or incomplete.
+        # Missing inventory remains a hard failure, not a passed scan.
+        try:
+            report = load(path)
+            results = report.get("Results")
+            if not isinstance(results, list) or not results:
+                raise ValueError("No scan results")
+            packages = [p for result in results for p in (result.get("Packages") or [])]
+            names = {p["Name"].lower().rsplit(":", 1)[-1] for p in packages}
+            if not names:
+                raise ValueError("No package inventory")
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            blocked = True
+            errors.append(f"{path.name}: {exc}")
+            lines.append(f"| {path.stem} | Incomplete | — | — |")
+            continue
         if path == maven:
             inventories["maven"] = "spring-boot" in names
         elif path.name.startswith("image-flowforge-cloud-demo-api"):
             inventories["api"] = "spring-boot" in names
         elif path.name.startswith("image-flowforge-cloud-demo-advisor"):
-            inventories["advisor"] = "fastapi" in names
+            inventories["advisor"] = {"fastapi", "starlette"}.issubset(names)
         findings = [
             v for result in results for v in (result.get("Vulnerabilities") or [])
             if v.get("Severity", "").upper() in {"HIGH", "CRITICAL"}
@@ -57,6 +66,7 @@ def trivy_gate(directory):
         if len(findings) > 20:
             print(f"{len(findings) - 20} more findings in the report artifact")
     lines += ["", "Counts are per report; duplicate findings across reports are possible."]
+    lines.extend(f"- BLOCKED: {error}" for error in errors)
     for name, present in inventories.items():
         if not present:
             blocked = True
@@ -78,7 +88,7 @@ def pip_gate(directory):
         if not isinstance(dependencies, list) or not dependencies:
             raise ValueError(f"Empty audit: {filename}")
         names = {str(dep.get("name", "")).lower().replace("_", "-") for dep in dependencies}
-        if not {"fastapi", "uvicorn", "httpx", "pydantic"}.issubset(names):
+        if not {"fastapi", "starlette", "uvicorn", "httpx", "pydantic"}.issubset(names):
             raise ValueError(f"Expected runtime dependencies missing from {filename}")
         if filename == "python-ml.json" and "scikit-learn" not in names:
             raise ValueError("Optional ML dependencies missing from audit")
