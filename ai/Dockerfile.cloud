@@ -1,4 +1,4 @@
-FROM python:3.12-alpine3.25
+FROM python:3.15-alpine3.25
 # Debian 13.8 reported 53 HIGH findings without a listed fix.
 RUN apk upgrade --no-cache
 WORKDIR /app
