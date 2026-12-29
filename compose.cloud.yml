@@ -1,4 +1,4 @@
-# Isolated synthetic demo only. Does not use the native Windows DB or local compose volumes.
+﻿# Isolated synthetic demo only. Does not use the native Windows DB or local compose volumes.
 name: flowforge-cloud-demo
 
 services:
@@ -46,7 +46,7 @@ services:
       dockerfile: ai/Dockerfile.cloud
     restart: unless-stopped
     read_only: true
-    tmpfs: [/tmp:rw,noexec,nosuid,size=32m]
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=32m"]
     security_opt: [no-new-privileges:true]
     cap_drop: [ALL]
     networks: [private]
@@ -63,7 +63,7 @@ services:
       dockerfile: Dockerfile.cloud
     restart: unless-stopped
     read_only: true
-    tmpfs: [/tmp:rw,noexec,nosuid,size=64m]
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=64m"]
     security_opt: [no-new-privileges:true]
     cap_drop: [ALL]
     environment:
@@ -121,3 +121,4 @@ volumes:
   rabbit-data: {}
   caddy-data: {}
   caddy-config: {}
+
