@@ -70,7 +70,7 @@ jobs:
         run: python3 ops/security_gate.py trivy "$RUNNER_TEMP/security-reports"
       - name: Upload runtime security reports
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: runtime-security-reports
           path: ${{ runner.temp }}/security-reports/
@@ -102,7 +102,7 @@ jobs:
           exit "$status"
       - name: Upload Python security reports
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: python-security-reports
           path: ${{ runner.temp }}/python-security-reports/
