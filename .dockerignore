@@ -12,3 +12,6 @@
 !Dockerfile.postgres.cloud
 !Dockerfile.rabbitmq.cloud
 !Dockerfile.edge.cloud
+!Dockerfile.render
+!ops/
+!ops/start-render.sh

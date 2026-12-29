@@ -1,0 +1,46 @@
+# Only activated by Dockerfile.render. Normal native and Compose setups unchanged.
+spring:
+  datasource:
+    hikari:
+      maximum-pool-size: 3
+      minimum-idle: 0
+      idle-timeout: 60000
+      connection-timeout: 20000
+  rabbitmq:
+    port: 5671
+    virtual-host: ${FLOWFORGE_RABBIT_VHOST}
+    ssl:
+      enabled: true
+      validate-server-certificate: true
+      verify-hostname: true
+    requested-heartbeat: 30s
+    connection-timeout: 10s
+server:
+  address: 0.0.0.0
+  port: ${PORT:8080}
+  forward-headers-strategy: none
+  max-http-request-header-size: 16KB
+  tomcat:
+    threads:
+      max: 12
+      min-spare: 2
+    max-connections: 64
+    accept-count: 16
+    connection-timeout: 5s
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+flowforge:
+  cloud-enabled: true
+  demo-enabled: true
+  render-enabled: true
+  demo-daily-limit: ${FLOWFORGE_DEMO_DAILY_LIMIT:12}
+  demo-total-limit: ${FLOWFORGE_DEMO_TOTAL_LIMIT:120}
+  dispatch-poll-ms: 5000
+  recovery-poll-ms: 20000
+  workflow-poll-ms: 5000

@@ -1,0 +1,75 @@
+name: Render demo verification
+"on":
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish verified image to GHCR (main only)
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build the exact Render runtime
+        run: docker build --pull --no-cache --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" --label "org.opencontainers.image.revision=$GITHUB_SHA" -f Dockerfile.render -t flowforge-render:ci .
+      - name: Test isolated demo at Render's free memory limit
+        run: bash ops/render-ci.sh
+      - name: Install checksum-verified Trivy
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=0.77.0
+          archive="trivy_${version}_Linux-64bit.tar.gz"
+          checksums="trivy_${version}_checksums.txt"
+          base="https://github.com/aquasecurity/trivy/releases/download/v${version}"
+          mkdir -p "$RUNNER_TEMP/trivy-install" "$RUNNER_TEMP/security-reports"
+          cd "$RUNNER_TEMP/trivy-install"
+          curl --fail --silent --show-error --location --retry 3 "$base/$checksums" -o "$checksums"
+          printf '%s  %s\n' '8bae635124385ea8e63dfbf5308ea30df8de6326a01be38368360b67de65977a' "$checksums" | sha256sum -c -
+          curl --fail --silent --show-error --location --retry 3 "$base/$archive" -o "$archive"
+          awk -v file="$archive" '$2 == file || $2 == "*" file {print}' "$checksums" > selected.sha256
+          test "$(wc -l < selected.sha256)" -eq 1
+          sha256sum -c selected.sha256
+          tar -xzf "$archive" trivy
+          echo "$RUNNER_TEMP/trivy-install" >> "$GITHUB_PATH"
+      - name: Scan actual combined Java and Python runtime
+        run: |
+          trivy image --image-src docker --scanners vuln --list-all-pkgs --timeout 8m --format json --exit-code 0 --output "$RUNNER_TEMP/security-reports/render-runtime.json" flowforge-render:ci
+          python3 ops/render_image_gate.py "$RUNNER_TEMP/security-reports/render-runtime.json"
+      - name: Upload runtime report
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: render-security-report
+          path: ${{ runner.temp }}/security-reports/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Publish the tested and scanned image (manual main run only)
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${GITHUB_REPOSITORY,,}-render"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag flowforge-render:ci "$image:$GITHUB_SHA"
+          docker push "$image:$GITHUB_SHA"
+          ref="$(docker image inspect "$image:$GITHUB_SHA" --format '{{index .RepoDigests 0}}')"
+          test -n "$ref"
+          printf 'Deploy this verified image by digest: `%s`\n' "$ref" >> "$GITHUB_STEP_SUMMARY"
+          docker logout ghcr.io

@@ -73,7 +73,7 @@ public class WorkflowStore {
             return run;
         });
     }
-    @Scheduled(fixedDelay=2000)
+    @Scheduled(fixedDelayString="${flowforge.workflow-poll-ms:2000}")
     public void reconcile(){
         List<UUID> ids=db.queryForList("SELECT id FROM workflow_runs WHERE status='running' ORDER BY last_reconciled_at NULLS FIRST,started_at LIMIT 50",UUID.class);
         for(UUID id:ids){tx.executeWithoutResult(s->advance(id));}
