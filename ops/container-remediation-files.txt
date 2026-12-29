@@ -1,0 +1,11 @@
+.dockerignore
+.github/workflows/cloud-smoke.yml
+.github/workflows/security-scan.yml
+Dockerfile.cloud
+Dockerfile.edge.cloud
+Dockerfile.postgres.cloud
+Dockerfile.rabbitmq.cloud
+ai/Dockerfile.cloud
+compose.cloud.yml
+docs/CONTAINER_REMEDIATION.md
+ops/container-remediation-files.txt

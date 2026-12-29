@@ -9,3 +9,6 @@
 !ai/requirements.txt
 !Dockerfile.cloud
 !ai/Dockerfile.cloud
+!Dockerfile.postgres.cloud
+!Dockerfile.rabbitmq.cloud
+!Dockerfile.edge.cloud

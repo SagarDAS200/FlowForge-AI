@@ -11,7 +11,7 @@ permissions:
 jobs:
   runtime-security:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
         with:
@@ -50,8 +50,8 @@ jobs:
       - name: Build the actual cloud deployment images
         run: |
           python3 ops/generate_cloud_env.py
-          docker compose --env-file .env.cloud -f compose.cloud.yml build --pull api advisor
-          docker compose --env-file .env.cloud -f compose.cloud.yml pull postgres rabbitmq edge
+          # Build all five final images, including the patched infrastructure images.
+          docker compose --env-file .env.cloud -f compose.cloud.yml build --pull --no-cache
       - name: Scan all cloud runtime images
         shell: bash
         run: |

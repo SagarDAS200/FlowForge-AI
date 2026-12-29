@@ -1,0 +1,14 @@
+# Keep PostgreSQL 15 and its official entrypoint; rebuild the existing gosu
+# helper from its upstream 1.20 release commit with the patched Go compiler.
+FROM golang:1.27.5-alpine AS gosu-build
+ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOBIN=/out
+RUN go install github.com/tianon/gosu@29b939a \
+    && test "$(go version -m /out/gosu | head -n 1 | awk '{print $2}')" = go1.27.5
+
+FROM postgres:15-alpine
+RUN apk upgrade --no-cache
+COPY --from=gosu-build /out/gosu /usr/local/bin/gosu
+# Make sure the helper actually drops privileges, not just that it executes.
+RUN test "$(gosu postgres id -u)" = "$(id -u postgres)" \
+    && test "$(gosu postgres id -g)" = "$(id -g postgres)" \
+    && test "$(gosu postgres id -u)" != 0

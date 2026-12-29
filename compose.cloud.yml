@@ -1,9 +1,11 @@
-﻿# Isolated synthetic demo only. Does not use the native Windows DB or local compose volumes.
+# Isolated synthetic demo only. Does not use the native Windows DB or local compose volumes.
 name: flowforge-cloud-demo
 
 services:
   postgres:
-    image: postgres:15-alpine
+    build:
+      context: .
+      dockerfile: Dockerfile.postgres.cloud
     restart: unless-stopped
     environment:
       POSTGRES_DB: postgres
@@ -22,7 +24,9 @@ services:
       retries: 20
 
   rabbitmq:
-    image: rabbitmq:4.4-alpine
+    build:
+      context: .
+      dockerfile: Dockerfile.rabbitmq.cloud
     hostname: rabbitmq
     restart: unless-stopped
     environment:
@@ -93,7 +97,9 @@ services:
       start_period: 30s
 
   edge:
-    image: caddy:2.10-alpine
+    build:
+      context: .
+      dockerfile: Dockerfile.edge.cloud
     restart: unless-stopped
     environment:
       FLOWFORGE_PUBLIC_HOST: ${FLOWFORGE_PUBLIC_HOST:-http://localhost}
@@ -121,4 +127,3 @@ volumes:
   rabbit-data: {}
   caddy-data: {}
   caddy-config: {}
-
