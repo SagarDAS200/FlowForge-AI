@@ -1,3 +1,4 @@
+BEGIN;
 -- For the disposable CI database ONLY. Verifies demo isolation even if private
 -- records exist. This deliberately fake key is not an operational credential.
 DO $$
@@ -19,3 +20,4 @@ INSERT INTO jobs(id,team_id,job_type_id,status,payload,result,completed_at)
 SELECT 'c1c10000-0000-4000-8000-000000000003','c1c10000-0000-4000-8000-000000000001',
     id,'completed','{"ciPrivate":true}','{"ciPrivate":true}',now()
 FROM job_types WHERE name='echo';
+COMMIT;
