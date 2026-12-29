@@ -5,7 +5,7 @@ ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOBIN=/out
 RUN go install github.com/tianon/gosu@29b939a \
     && test "$(go version -m /out/gosu | head -n 1 | awk '{print $2}')" = go1.27.5
 
-FROM postgres:15-alpine
+FROM postgres:19-alpine
 RUN apk upgrade --no-cache
 COPY --from=gosu-build /out/gosu /usr/local/bin/gosu
 # Make sure the helper actually drops privileges, not just that it executes.
