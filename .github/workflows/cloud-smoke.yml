@@ -1,0 +1,36 @@
+name: Cloud demo smoke
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  isolated-demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Create isolated credentials
+        run: python ops/generate_cloud_env.py --daily-limit 4 --total-limit 20
+      - name: Start private staging stack
+        run: docker compose --env-file .env.cloud -f compose.cloud.yml up -d --build --wait --wait-timeout 240
+      - name: Seed a fake private tenant for isolation test
+        run: docker compose --env-file .env.cloud -f compose.cloud.yml exec -T postgres psql -U flowforge -d flowforge_demo -v ON_ERROR_STOP=1 < ops/cloud_test_fixture.sql
+      - name: Test public demo through edge proxy
+        run: python ops/cloud_smoke.py --fixture
+      - name: Test persistent daily quota
+        run: |
+          docker compose --env-file .env.cloud -f compose.cloud.yml exec -T postgres psql -U flowforge -d flowforge_demo -v ON_ERROR_STOP=1 -c "UPDATE audit_logs SET timestamp=now()-interval '6 minutes' WHERE action LIKE 'demo.run.%';"
+          python ops/cloud_smoke.py --quota
+          docker compose --env-file .env.cloud -f compose.cloud.yml restart api
+          docker compose --env-file .env.cloud -f compose.cloud.yml up -d --wait --wait-timeout 120
+          python ops/cloud_smoke.py --quota
+      - name: Logs on failure
+        if: failure()
+        run: docker compose --env-file .env.cloud -f compose.cloud.yml logs --tail=120
+      - name: Remove temporary staging stack
+        if: always()
+        run: docker compose --env-file .env.cloud -f compose.cloud.yml down -v

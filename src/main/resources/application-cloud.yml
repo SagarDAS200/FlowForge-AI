@@ -1,0 +1,27 @@
+# Intended only for the isolated public demo deployment.
+server:
+  address: 0.0.0.0
+  forward-headers-strategy: none
+  error:
+    include-message: never
+    include-stacktrace: never
+  tomcat:
+    threads:
+      max: 32
+      min-spare: 2
+    max-connections: 128
+    accept-count: 32
+    connection-timeout: 5s
+    max-http-form-post-size: 256KB
+    max-swallow-size: 256KB
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+flowforge:
+  cloud-enabled: true
+  demo-enabled: true

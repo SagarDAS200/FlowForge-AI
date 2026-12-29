@@ -10,9 +10,9 @@ import java.util.*;
 
 @Component
 public class TenantAccess {
-    private final JdbcTemplate db; private final TransactionTemplate tx;private final String key;
-    public TenantAccess(JdbcTemplate db,TransactionTemplate tx,@Value("${flowforge.bootstrap-key:}") String key){
-        this.db=db;this.tx=tx;this.key=key;
+    private final JdbcTemplate db; private final TransactionTemplate tx;private final String key;private final DemoWorkspace demo;
+    public TenantAccess(JdbcTemplate db,TransactionTemplate tx,@Value("${flowforge.bootstrap-key:}") String key,DemoWorkspace demo){
+        this.db=db;this.tx=tx;this.key=key;this.demo=demo;
     }
     public record Principal(UUID team,UUID user){}
     @Bean ApplicationRunner seedLocalTenant(){
@@ -31,13 +31,17 @@ public class TenantAccess {
             });
         };
     }
+    /** Read-only public access is explicit and only targets the reserved synthetic tenant. */
+    public Principal read(String supplied){
+        return DemoWorkspace.MARKER.equals(supplied) ? demo.principal(supplied) : require(supplied);
+    }
     public Principal require(String supplied){
-        if(supplied==null||supplied.isBlank()||supplied.length()>512)throw unauthorized();
+        if(supplied==null||supplied.isBlank()||supplied.length()>512||DemoWorkspace.MARKER.equals(supplied))throw unauthorized();
         var rows=db.queryForList("""
             SELECT k.team_id,m.user_id FROM api_keys k JOIN team_members m ON m.team_id=k.team_id AND m.role='admin'
-            WHERE k.key_hash=? AND (k.expires_at IS NULL OR k.expires_at>now()) AND k.permissions @> '["*"]'::jsonb
+            WHERE k.key_hash=? AND k.team_id<>? AND (k.expires_at IS NULL OR k.expires_at>now()) AND k.permissions @> '["*"]'::jsonb
             ORDER BY m.joined_at,m.user_id LIMIT 1
-            """,Json.hash(supplied));
+            """,Json.hash(supplied),DemoWorkspace.TEAM);
         if(rows.isEmpty())throw unauthorized();
         return new Principal((UUID)rows.getFirst().get("team_id"),(UUID)rows.getFirst().get("user_id"));
     }

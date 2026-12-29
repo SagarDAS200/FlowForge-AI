@@ -50,3 +50,7 @@ flowforge:
   transport-enabled: ${FLOWFORGE_TRANSPORT_ENABLED:true}
   bootstrap-key: ${FLOWFORGE_API_KEY:}
   ai-url: ${FLOWFORGE_AI_URL:}
+  demo-enabled: ${FLOWFORGE_DEMO_ENABLED:false}
+  demo-daily-limit: ${FLOWFORGE_DEMO_DAILY_LIMIT:40}
+  demo-total-limit: ${FLOWFORGE_DEMO_TOTAL_LIMIT:500}
+  cloud-enabled: ${FLOWFORGE_CLOUD_ENABLED:false}

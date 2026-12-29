@@ -197,4 +197,17 @@ class CoreIntegrationTests {
         store.finish(claim,data(),null,false);
         assertThatThrownBy(()->db.update("DELETE FROM workers WHERE id=?",worker)).isInstanceOf(DataIntegrityViolationException.class);
     }
+
+    @Test void publicDemoIsDisabledInDefaultProfile() throws Exception {
+        mvc.perform(get("/api/demo/status"))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
+            .andExpect(jsonPath("$.enabled").value(false))
+            .andExpect(jsonPath("$.publicOnly").value(false));
+        mvc.perform(get("/api/jobs").header("X-API-Key", "public-demo"))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isUnauthorized());
+        mvc.perform(post("/api/demo/actions/transform").header("X-API-Key", "public-demo"))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isUnauthorized());
+        mvc.perform(get("/api/jobs").header("X-API-Key", KEY))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk());
+    }
 }

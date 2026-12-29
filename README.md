@@ -1,10 +1,16 @@
 # FlowForge AI
 
+[![FlowForge CI](https://github.com/SagarDAS200/FlowForge-AI/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/SagarDAS200/FlowForge-AI/actions/workflows/ci.yml)
+
 **Distributed job processing, DAG workflow orchestration and optional intelligent operations assistance.**
 
 A local-first Java 21 / Spring Boot 3.5 portfolio project with PostgreSQL as the execution authority, RabbitMQ as the work transport, a transactional outbox and fenced worker leases. The included operations dashboard runs from the Java server; no Node development server is needed.
 
 > Development reference implementation, not a production SaaS. The source, automated tests and optional advisor are included. See `docs/TEST_REPORT.md` for exactly what was executed and what remains unverified.
+
+### Cloud demo staging
+
+A separate opt-in synthetic sandbox is available for deployment testing. See [cloud demo staging and release gates](docs/CLOUD_DEPLOYMENT.md). Public hosting is not yet approved; the existing local setup is unchanged.
 
 ## 1. Run with Docker
 

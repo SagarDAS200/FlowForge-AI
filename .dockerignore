@@ -1,0 +1,11 @@
+**
+!pom.xml
+!.mvn/
+!.mvn/jvm.config
+!src/
+!src/**
+!ai/
+!ai/main.py
+!ai/requirements.txt
+!Dockerfile.cloud
+!ai/Dockerfile.cloud

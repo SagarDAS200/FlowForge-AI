@@ -1,0 +1,123 @@
+# Isolated synthetic demo only. Does not use the native Windows DB or local compose volumes.
+name: flowforge-cloud-demo
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: postgres
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${FLOWFORGE_POSTGRES_ADMIN_PASSWORD:?generate .env.cloud first}
+      FLOWFORGE_DB_PASSWORD: ${FLOWFORGE_DB_PASSWORD:?generate .env.cloud first}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./ops/init-cloud-db.sql.sh:/docker-entrypoint-initdb.d/10-flowforge.sh:ro
+    networks: [private]
+    mem_limit: 384m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U flowforge -d flowforge_demo"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  rabbitmq:
+    image: rabbitmq:4.4-alpine
+    hostname: rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: flowforge
+      RABBITMQ_DEFAULT_PASS: ${FLOWFORGE_RABBIT_PASSWORD:?generate .env.cloud first}
+      RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: "+S 2:2 +A 4"
+    volumes:
+      - rabbit-data:/var/lib/rabbitmq
+      - ./ops/rabbitmq-cloud.conf:/etc/rabbitmq/conf.d/90-cloud.conf:ro
+    networks: [private]
+    mem_limit: 768m
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+
+  advisor:
+    build:
+      context: .
+      dockerfile: ai/Dockerfile.cloud
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp:rw,noexec,nosuid,size=32m]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    networks: [private]
+    mem_limit: 192m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health',timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.cloud
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp:rw,noexec,nosuid,size=64m]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    environment:
+      SPRING_PROFILES_ACTIVE: cloud
+      FLOWFORGE_DB_URL: jdbc:postgresql://postgres:5432/flowforge_demo
+      FLOWFORGE_DB_USER: flowforge
+      FLOWFORGE_DB_PASSWORD: ${FLOWFORGE_DB_PASSWORD:?generate .env.cloud first}
+      FLOWFORGE_RABBIT_HOST: rabbitmq
+      FLOWFORGE_RABBIT_PORT: 5672
+      FLOWFORGE_RABBIT_USER: flowforge
+      FLOWFORGE_RABBIT_PASSWORD: ${FLOWFORGE_RABBIT_PASSWORD:?generate .env.cloud first}
+      FLOWFORGE_API_KEY: ""
+      FLOWFORGE_AI_URL: http://advisor:8001
+      FLOWFORGE_DEMO_DAILY_LIMIT: ${FLOWFORGE_DEMO_DAILY_LIMIT:-40}
+      FLOWFORGE_DEMO_TOTAL_LIMIT: ${FLOWFORGE_DEMO_TOTAL_LIMIT:-500}
+    networks: [private, proxy]
+    mem_limit: 768m
+    depends_on:
+      postgres: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+      advisor: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/actuator/health | grep -q UP"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+  edge:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    environment:
+      FLOWFORGE_PUBLIC_HOST: ${FLOWFORGE_PUBLIC_HOST:-http://localhost}
+    ports:
+      - "127.0.0.1:${FLOWFORGE_HTTP_PORT:-18080}:80"
+      - "127.0.0.1:${FLOWFORGE_HTTPS_PORT:-18443}:443"
+    volumes:
+      - ./ops/Caddyfile.cloud:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks: [edge, proxy]
+    mem_limit: 128m
+    depends_on:
+      api: {condition: service_healthy}
+
+networks:
+  edge: {}
+  proxy:
+    internal: true
+  private:
+    internal: true
+
+volumes:
+  postgres-data: {}
+  rabbit-data: {}
+  caddy-data: {}
+  caddy-config: {}

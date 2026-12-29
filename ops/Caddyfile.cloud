@@ -1,0 +1,43 @@
+{
+    admin off
+    servers {
+        timeouts {
+            read_header 10s
+            read_body 15s
+            write 30s
+            idle 60s
+        }
+        max_header_size 16KB
+    }
+}
+
+{$FLOWFORGE_PUBLIC_HOST} {
+    encode zstd gzip
+
+    header {
+        -Server
+        X-Content-Type-Options nosniff
+        X-Frame-Options DENY
+        Referrer-Policy no-referrer
+        Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+        Strict-Transport-Security "max-age=31536000"
+    }
+
+    request_body {
+        max_size 262144
+    }
+
+    @allowed path / /index.html /app.js /styles.css /favicon.ico /api/*
+    handle @allowed {
+        reverse_proxy api:8080 {
+            header_up X-FlowForge-Client-IP {remote_host}
+            transport http {
+                dial_timeout 5s
+                response_header_timeout 25s
+            }
+        }
+    }
+    handle {
+        respond "Not found" 404
+    }
+}
